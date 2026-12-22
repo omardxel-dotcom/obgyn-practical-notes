@@ -116,6 +116,11 @@ textarea.steps:focus{outline:2px solid var(--lav);outline-offset:1px}
 
 main.scroll{padding-bottom:96px}
 #foot{background:var(--cream);border-top:0.8pt solid #E6DCCB;position:relative;z-index:5;padding-top:8px!important}
+.navbtn{width:30px;height:30px;border:0.9pt solid var(--line);border-radius:50%;background:#fff;color:var(--ink);font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+body.home .navbtn{visibility:hidden}
+@keyframes swapIn{from{opacity:.35;transform:translateY(6px)}to{opacity:1;transform:none}}
+#view.swap{animation:swapIn .22s ease-out}
+@media (prefers-reduced-motion: reduce){#view.swap{animation:none}}
 
 </style>
 </head>
@@ -124,8 +129,9 @@ main.scroll{padding-bottom:96px}
   <div class="mark"><span class="mdash">///</span><span class="w">maromafiaa</span></div>
   <header class="bar">
     <div class="brow">
+      <button class="navbtn" id="navhome" aria-label="Back to the lecture list">&#9776;</button>
       <button class="star" id="star" aria-label="Bookmark">&#9734;</button>
-      <div class="cnt" id="cnt">OSCE Bank</div>
+      <div class="cnt" id="cnt">Every Lecture</div>
       <div class="sp"></div>
       <div class="pill" id="savepill">Saved</div>
     </div>
@@ -150,8 +156,8 @@ function qkey(sec,n){ return sec+"-"+n; }
 var ALL = [];
 DATA.forEach(function(sec){ sec.qs.forEach(function(q){ ALL.push({sec:sec.id, title:sec.title, short:sec.short, q:q, key:qkey(sec.id,q.n)}); }); });
 
-function load(){ try{ var r=JSON.parse(localStorage.getItem(KEY)||"{}"); S.marks=r.marks||{}; S.ticks=r.ticks||{}; S.started=r.started||null; }catch(e){} }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify({marks:S.marks,ticks:S.ticks,started:S.started})); flash(); }catch(e){} }
+function load(){ try{ var r=JSON.parse(localStorage.getItem(KEY)||"{}"); S.marks=r.marks||{}; S.ticks=r.ticks||{}; S.started=r.started||null; S.pos=r.pos||null; }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({marks:S.marks,ticks:S.ticks,started:S.started,pos:S.pos||null})); flash(); }catch(e){} }
 var ft;
 function flash(){ var p=$("savepill"); if(!p) return; p.textContent="Saved"; p.className="pill on"; clearTimeout(ft); ft=setTimeout(function(){ p.className="pill"; },900); }
 
@@ -164,6 +170,7 @@ function renderHome(){
   h+='<div class="band"><span class="sl">///</span><h1>Every Lecture</h1><span class="sr">///</span></div>';
   h+='<div class="hsub">Written in the model papers style</div>';
   h+='<div class="hmeta">70 questions · 14 lectures · self-marked</div>';
+  if(S.pos && S.pos.list && S.pos.qi < S.pos.list.length){ var pn=S.pos.name||'where you stopped'; h+='<button class="card resume" onclick="resume()"><div class="k"><div class="t">Resume — '+esc(pn)+'</div><div class="s">question '+(S.pos.qi+1)+' of '+S.pos.list.length+'</div></div><div class="c">→</div></button>'; }
   h+='<button class="card hero" onclick="startAll()"><div class="k"><div class="t">'+(done? "Continue the quiz":"Start the quiz")+'</div><div class="s">'+(done? done+" of 226 marked":"All 70, lecture by lecture")+'</div></div><div class="c">→</div></button>';
   h+='<div class="sec">By lecture</div>';
   DATA.forEach(function(sec){
@@ -181,6 +188,7 @@ function renderHome(){
   window.scrollTo(0,0);
 }
 
+function resume(){ if(S.pos&&S.pos.list){ S.list=S.pos.list.slice(); S.qi=S.pos.qi; S.listName=S.pos.name||'Resume'; renderQ(); } else renderHome(); }
 function startAll(){ S.list=ALL.map(function(x){ return x.key; }); S.listName="Every lecture"; S.qi=0; renderQ(); }
 function startSec(id){ var sec=DATA.filter(function(s){return s.id===id;})[0]; S.list=sec.qs.map(function(q){ return qkey(id,q.n); }); S.listName=sec.title; S.qi=0; renderQ(); }
 function startType(t){ S.list=ALL.filter(function(x){ return x.q.tag===t; }).map(function(x){ return x.key; }); S.listName=t; S.qi=0; renderQ(); }
@@ -218,12 +226,14 @@ function renderQ(){
     }
   }
   if(mk==="skip") h+='<div class="copynote" style="margin-top:8px">Skipped — not counted as wrong. Come back to it from the summary.</div>';
+  S.pos={list:S.list.slice(), qi:S.qi, name:S.listName}; save();
   $("view").className="scroll"; $("view").innerHTML=h;
+  $("view").classList.add("swap"); setTimeout(function(){ $("view").classList.remove("swap"); },220);
   $("cnt").innerHTML='Q <b>'+(S.qi+1)+'</b> / '+S.list.length;
   $("pfill").style.width=((S.qi+1)/S.list.length*100)+"%";
   $("star").className="star"+(S.marks[k]==="star"?" on":"");
   var last=(S.qi===S.list.length-1);
-  $("foot").innerHTML='<button class="btn" onclick="next()">'+(last? "See the result":"Next →")+'</button>';
+  $("foot").innerHTML='<div style="display:flex;gap:8px;align-items:stretch"><button class="btn alt" style="flex:0 0 33%" onclick="back()">← Back</button><button class="btn" style="flex:1" onclick="next()">'+(last? "See the result":"Next →")+'</button></div>';
   window.scrollTo(0,0);
 }
 
@@ -249,7 +259,7 @@ function renderResults(){
   var h="";
   h+='<div class="band"><span class="sl">///</span><h1>Result</h1><span class="sr">///</span></div>';
   h+='<div class="hsub">'+esc(S.listName)+'</div>';
-  h+='<div class="final"><h2>Score</h2><div class="big">'+pct+'<small>%</small></div>';
+  h+='<div class="final"><h2>Score</h2><div class="big" id="bigpct">0<small>%</small></div>';
   h+='<div class="bigsub">'+t.right+' right · '+t.wrong+' wrong · '+t.skip+' skipped'+(t.open? " · "+t.open+" untouched":"")+'</div>';
   h+='<table class="rows">';
   h+='<tr><td>Right</td><td class="r">'+t.right+' / '+total+'</td></tr>';
@@ -259,13 +269,17 @@ function renderResults(){
   // per lecture
   var bySec={};
   keys.forEach(function(k){ var it=itemByKey(k); if(!it) return; bySec[it.sec]=bySec[it.sec]||[]; bySec[it.sec].push(k); });
-  h+='<div class="sec">By lecture</div><table class="ltab">';
-  Object.keys(bySec).sort(function(a,b){return a-b;}).forEach(function(sid){
+  var rows=Object.keys(bySec).map(function(sid){
     var tt=tally(bySec[sid]), an=tt.right+tt.wrong, pc=an? Math.round(tt.right/an*100):0;
     var title=DATA.filter(function(s){return String(s.id)===String(sid);})[0].title;
-    h+='<tr><td>L'+sid+' · '+esc(title)+'</td><td class="r">'+pc+'% <span style="color:#6E5F4E;font-weight:400">('+tt.right+'/'+(tt.right+tt.wrong)+')</span></td></tr>';
+    return {id:parseInt(sid,10), title:title, pc:pc, right:tt.right, an:an, skip:tt.skip};
   });
-  h+='</table>';
+  rows.sort(function(a,b){ if(a.an&&!b.an) return -1; if(b.an&&!a.an) return 1; return a.pc-b.pc; });
+  h+='<div class="sec">By lecture — weakest first</div>';
+  h+='<div class="copynote">Tap a lecture to drill it again.</div>';
+  rows.forEach(function(r){
+    h+='<button class="card" onclick="startSec('+r.id+')"><div class="k"><div class="t">L'+r.id+' · '+esc(r.title)+'</div><div class="s">'+(r.an? r.right+' of '+r.an+' right'+(r.skip? ' · '+r.skip+' skipped':'') : 'not answered yet')+'</div></div><div class="c">'+(r.an? r.pc+'%' : '—')+'</div></button>';
+  });
   var wrong=keys.filter(function(k){ return markOf(k)==="wrong"; });
   var skipped=keys.filter(function(k){ return markOf(k)==="skip"||!markOf(k); });
   h+='<div class="sec">What you got wrong</div>';
@@ -284,9 +298,16 @@ function renderResults(){
   $("view").className="scroll"; $("view").innerHTML=h; $("foot").innerHTML="";
   $("cnt").innerHTML='<b>RESULT</b>'; $("pfill").style.width="100%";
   $("sum").value=summaryText();
+  countUp(pct);
   window.scrollTo(0,0);
 }
 
+function countUp(target){
+  var el=document.getElementById('bigpct'); if(!el) return;
+  var t0=null, dur=520;
+  function step(ts){ if(!t0) t0=ts; var p=Math.min(1,(ts-t0)/dur); var v=Math.round(target*(p<1? (1-Math.pow(1-p,3)) : 1)); el.innerHTML=v+'<small>%</small>'; if(p<1) requestAnimationFrame(step); }
+  requestAnimationFrame(step);
+}
 function rowCard(it,kind){
   var q=it.q;
   return '<div class="rvl'+(kind==="skip"?" skip":"")+'"><div class="rvn">L'+it.sec+' · Q'+q.n+' · '+esc(q.tag)+'</div>'
@@ -328,6 +349,7 @@ function copySum(){
   var b=event.target; b.textContent="Copied"; setTimeout(function(){ b.textContent="Copy the summary"; },1200);
 }
 
+$("navhome").onclick=function(){ renderHome(); };
 $("star").onclick=function(){ var k=S.list&&S.list[S.qi]; if(!k) return; S.marks[k]=S.marks[k]==="star"?null:"star"; save(); renderQ(); };
 load(); renderHome();
 
